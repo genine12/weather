@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>지금, 저 도시는 — 랜드마크 날씨</title>
+  <meta name="description" content="전 세계 랜드마크의 지금 이 순간 날씨와 현지 시각을 확인하세요." />
+  <!-- 파일 추가 없이 인라인 SVG로 파비콘을 대신한다 (해 + 구름) -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%234a9ee0'/><circle cx='12' cy='11' r='5' fill='%23ffd770'/><g fill='%23ffffff'><circle cx='12' cy='21' r='5'/><circle cx='18' cy='19' r='6.5'/><circle cx='23' cy='22' r='4.5'/><rect x='12' y='21' width='11' height='5.5' rx='2.75'/></g></svg>" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/weather-bg.css" />
+</head>
+<body>
+
+  <!-- ============================================================
+       전역 배경 씬 — data-weather / data-daytime 에 따라 레이어가 켜진다
+       (DESIGN.md 4.2 / 4.3)
+       ============================================================ -->
+  <div class="scene scene--full" id="scene" data-weather="clear" data-daytime="day" aria-hidden="true">
+    <div class="scene__sky"></div>
+    <div class="scene__sun"></div>
+    <div class="scene__stars"></div>
+    <div class="scene__moon"></div>
+    <div class="scene__clouds scene__clouds--back"></div>
+    <div class="scene__clouds scene__clouds--front"></div>
+    <div class="scene__rain"></div>
+    <div class="scene__snow"></div>
+    <div class="scene__flash"></div>
+    <div class="scene__vignette"></div>
+  </div>
+
+  <main class="app">
+
+    <!-- ==================== 로딩 화면 (PRD 5.1) ==================== -->
+    <section class="view view--center is-active" id="view-loading" aria-live="polite">
+      <div class="loader">
+        <div class="loader__ring"></div>
+        <p class="loader__message" id="loader-message">전 세계 하늘을 살펴보는 중…</p>
+      </div>
+    </section>
+
+    <!-- ==================== 리스트 화면 (PRD 5.5) ==================== -->
+    <section class="view view--list" id="view-list">
+
+      <header class="topbar">
+        <div class="topbar__brand">
+          <h1 class="topbar__title">지금, 저 도시는</h1>
+          <p class="topbar__subtitle">전 세계 랜드마크의 이 순간 날씨와 현지 시각</p>
+        </div>
+
+        <!-- 도시 검색 (PRD 5.3) -->
+        <div class="search" id="search">
+          <label class="search__field">
+            <span class="search__icon" aria-hidden="true">⌕</span>
+            <input
+              type="search"
+              id="search-input"
+              class="search__input"
+              placeholder="도시 검색 (예: 바르셀로나)"
+              autocomplete="off"
+              aria-label="도시 검색"
+              aria-expanded="false"
+              aria-controls="search-results"
+            />
+            <button type="button" class="search__clear" id="search-clear" aria-label="검색어 지우기" hidden>×</button>
+          </label>
+          <div class="search__panel" id="search-results" role="listbox" hidden></div>
+        </div>
+      </header>
+
+      <!-- 필터 (PRD 5.4) -->
+      <div class="filters" id="filters">
+        <div class="filters__row">
+          <span class="filters__label">대륙</span>
+          <div class="chips" id="chips-continent" role="group" aria-label="대륙 필터"></div>
+        </div>
+        <div class="filters__row">
+          <span class="filters__label">날씨</span>
+          <div class="chips" id="chips-weather" role="group" aria-label="날씨 필터"></div>
+        </div>
+        <div class="filters__row">
+          <span class="filters__label">시간대</span>
+          <div class="chips" id="chips-time" role="group" aria-label="시간대 필터"></div>
+          <button type="button" class="filters__reset" id="filter-reset" hidden>필터 초기화</button>
+        </div>
+      </div>
+
+      <p class="list-count" id="list-count" aria-live="polite"></p>
+
+      <div class="grid" id="grid"></div>
+
+      <!-- 필터 결과 없음 (PRD 5.2) -->
+      <div class="empty" id="filter-empty" hidden>
+        <p class="empty__icon" aria-hidden="true">◌</p>
+        <h2 class="empty__title">조건에 맞는 도시가 없어요</h2>
+        <p class="empty__message">필터를 조금 넓혀보시겠어요?</p>
+        <button type="button" class="btn" id="filter-empty-reset">필터 초기화</button>
+      </div>
+
+      <footer class="footer">
+        <p>날씨 · 지오코딩 데이터 제공 : <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>
+      </footer>
+    </section>
+
+    <!-- ==================== 상세 화면 (PRD 5.6) ==================== -->
+    <section class="view view--detail" id="view-detail" aria-live="polite">
+      <button type="button" class="btn btn--ghost detail__back" id="detail-back">← 목록으로</button>
+
+      <div class="detail">
+        <p class="detail__country" id="detail-country"></p>
+        <h2 class="detail__city" id="detail-city"></h2>
+        <p class="detail__landmark" id="detail-landmark"></p>
+
+        <p class="detail__clock" id="detail-clock">--:--:--</p>
+        <p class="detail__date" id="detail-date"></p>
+
+        <div class="detail__weather">
+          <span class="detail__icon" id="detail-icon" aria-hidden="true"></span>
+          <span class="detail__temp" id="detail-temp"></span>
+        </div>
+        <p class="detail__label" id="detail-label"></p>
+
+        <dl class="detail__meta">
+          <div class="detail__meta-item">
+            <dt>체감</dt>
+            <dd id="detail-feels">—</dd>
+          </div>
+          <div class="detail__meta-item">
+            <dt>바람</dt>
+            <dd id="detail-wind">—</dd>
+          </div>
+          <div class="detail__meta-item">
+            <dt>시간대</dt>
+            <dd id="detail-daynight">—</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ==================== 에러 화면 (PRD 5.2) ==================== -->
+    <section class="view view--center" id="view-error" aria-live="assertive">
+      <div class="empty">
+        <p class="empty__icon" aria-hidden="true">⚠︎</p>
+        <h2 class="empty__title" id="error-title">날씨 정보를 불러오지 못했어요</h2>
+        <p class="empty__message" id="error-message">잠시 후 다시 시도해 주세요.</p>
+        <div class="empty__actions">
+          <button type="button" class="btn" id="error-retry">다시 시도</button>
+          <button type="button" class="btn btn--ghost" id="error-back" hidden>목록으로</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="js/landmarks.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

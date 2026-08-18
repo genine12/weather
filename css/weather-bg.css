@@ -1,0 +1,276 @@
+/* ==========================================================================
+   weather-bg.css — 날씨 × 낮/밤 배경 씬 (DESIGN.md 4)
+   씬 컨테이너의 data-weather / data-daytime 값에 따라 레이어가 켜지고 꺼진다.
+   외부 이미지 없이 그라디언트 · 빛 · 입자만 사용한다.
+   ========================================================================== */
+
+/* 그라디언트 색상을 부드럽게 보간하기 위해 커스텀 프로퍼티를 색상 타입으로 등록한다.
+   @property 미지원 브라우저에서는 색이 즉시 전환되지만, 위에 얹힌 레이어들의
+   opacity 크로스페이드가 그대로 동작하므로 전환감은 유지된다. */
+@property --sky-top {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #4a9ee0;
+}
+@property --sky-bottom {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #bfe3f5;
+}
+
+/* ---------- 씬 컨테이너 ---------- */
+
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+  pointer-events: none;
+  --sky-top: #4a9ee0;
+  --sky-bottom: #bfe3f5;
+  transition: --sky-top var(--scene-fade) ease, --sky-bottom var(--scene-fade) ease;
+}
+
+/* 전역 배경: 뷰포트 전체에 고정 */
+.scene--full {
+  position: fixed;
+  z-index: -1;
+}
+
+/* 카드 안에 들어가는 축소 씬 */
+.scene--card {
+  border-radius: inherit;
+}
+
+.scene > * {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--scene-fade) ease;
+}
+
+/* ---------- 하늘 (베이스 그라디언트) ---------- */
+
+.scene__sky {
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 100%);
+}
+
+/* ---------- 날씨 × 낮/밤 팔레트 (DESIGN.md 4.2) ---------- */
+
+.scene[data-weather="clear"][data-daytime="day"]    { --sky-top: #4a9ee0; --sky-bottom: #bfe3f5; }
+.scene[data-weather="clear"][data-daytime="night"]  { --sky-top: #0b1733; --sky-bottom: #1e3a6b; }
+.scene[data-weather="cloudy"][data-daytime="day"]   { --sky-top: #8da0ae; --sky-bottom: #d3dbe0; }
+.scene[data-weather="cloudy"][data-daytime="night"] { --sky-top: #141c2b; --sky-bottom: #33415a; }
+.scene[data-weather="rain"][data-daytime="day"]     { --sky-top: #4c6274; --sky-bottom: #93aab8; }
+.scene[data-weather="rain"][data-daytime="night"]   { --sky-top: #0e1620; --sky-bottom: #2b3e4e; }
+.scene[data-weather="snow"][data-daytime="day"]     { --sky-top: #9fb0bd; --sky-bottom: #e8eef2; }
+.scene[data-weather="snow"][data-daytime="night"]   { --sky-top: #131a2e; --sky-bottom: #39406b; }
+.scene[data-weather="storm"][data-daytime="day"]    { --sky-top: #3b4048; --sky-bottom: #7c838c; }
+.scene[data-weather="storm"][data-daytime="night"]  { --sky-top: #0a0a14; --sky-bottom: #2a2140; }
+
+/* ---------- 레이어 기본값: 모두 꺼둔 뒤 조건에 맞는 것만 켠다 ---------- */
+
+.scene__sun,
+.scene__stars,
+.scene__moon,
+.scene__clouds,
+.scene__rain,
+.scene__snow,
+.scene__flash { opacity: 0; }
+
+/* ---------- 태양 (맑음 · 낮) ---------- */
+
+.scene__sun {
+  background:
+    radial-gradient(circle at 78% 18%, rgba(255, 250, 224, .95) 0%, rgba(255, 236, 170, .55) 8%, rgba(255, 226, 150, 0) 34%);
+}
+
+.scene[data-weather="clear"][data-daytime="day"] .scene__sun { opacity: 1; }
+/* 흐린 낮에도 구름 뒤로 옅은 빛이 남아 있게 한다 */
+.scene[data-weather="cloudy"][data-daytime="day"] .scene__sun { opacity: .35; }
+
+/* ---------- 별 (밤) ---------- */
+
+.scene__stars {
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 18%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 27% 42%, rgba(255, 255, 255, .85), transparent),
+    radial-gradient(1.6px 1.6px at 41% 12%, #fff, transparent),
+    radial-gradient(1.1px 1.1px at 56% 34%, rgba(255, 255, 255, .75), transparent),
+    radial-gradient(1.5px 1.5px at 68% 8%,  #fff, transparent),
+    radial-gradient(1.2px 1.2px at 83% 27%, rgba(255, 255, 255, .8), transparent),
+    radial-gradient(1.3px 1.3px at 92% 51%, #fff, transparent),
+    radial-gradient(1.1px 1.1px at 8%  57%, rgba(255, 255, 255, .7), transparent),
+    radial-gradient(1.4px 1.4px at 35% 63%, rgba(255, 255, 255, .8), transparent),
+    radial-gradient(1.2px 1.2px at 73% 60%, rgba(255, 255, 255, .75), transparent);
+  animation: twinkle 4.5s ease-in-out infinite alternate;
+}
+
+.scene[data-daytime="night"] .scene__stars { opacity: .9; }
+/* 구름이 두꺼우면 별이 거의 가려진다 */
+.scene[data-daytime="night"][data-weather="cloudy"] .scene__stars,
+.scene[data-daytime="night"][data-weather="rain"] .scene__stars,
+.scene[data-daytime="night"][data-weather="storm"] .scene__stars { opacity: .25; }
+
+@keyframes twinkle {
+  from { opacity: .55; }
+  to   { opacity: 1; }
+}
+
+/* ---------- 달 (맑음 · 밤) ---------- */
+
+.scene__moon {
+  background:
+    radial-gradient(circle at 79% 17%, rgba(255, 255, 245, 1) 0%, rgba(255, 255, 245, 1) 2.6%, rgba(214, 226, 255, .28) 3.4%, rgba(180, 200, 255, 0) 16%);
+}
+
+.scene[data-weather="clear"][data-daytime="night"] .scene__moon,
+.scene[data-weather="snow"][data-daytime="night"] .scene__moon { opacity: 1; }
+
+/* ---------- 구름 ---------- */
+
+.scene__clouds {
+  background-repeat: repeat-x;
+  background-size: 62% 46%;
+}
+
+.scene__clouds--back {
+  background-image:
+    radial-gradient(ellipse 30% 46% at 22% 62%, rgba(255, 255, 255, .55), transparent 70%),
+    radial-gradient(ellipse 24% 38% at 45% 48%, rgba(255, 255, 255, .45), transparent 70%),
+    radial-gradient(ellipse 34% 50% at 72% 66%, rgba(255, 255, 255, .5), transparent 70%);
+  background-position: 0 8%;
+  animation: cloud-drift 96s linear infinite;
+}
+
+.scene__clouds--front {
+  background-image:
+    radial-gradient(ellipse 36% 52% at 16% 40%, rgba(255, 255, 255, .7), transparent 68%),
+    radial-gradient(ellipse 28% 44% at 58% 30%, rgba(255, 255, 255, .62), transparent 68%),
+    radial-gradient(ellipse 32% 48% at 88% 44%, rgba(255, 255, 255, .66), transparent 68%);
+  background-size: 78% 40%;
+  background-position: 0 0;
+  animation: cloud-drift 58s linear infinite reverse;
+}
+
+.scene[data-weather="cloudy"] .scene__clouds { opacity: .85; }
+.scene[data-weather="rain"] .scene__clouds,
+.scene[data-weather="snow"] .scene__clouds { opacity: .55; }
+.scene[data-weather="storm"] .scene__clouds { opacity: .45; }
+/* 밤 구름은 하얗게 뜨지 않도록 눌러준다 */
+.scene[data-daytime="night"] .scene__clouds { opacity: .22; }
+.scene[data-daytime="night"][data-weather="cloudy"] .scene__clouds { opacity: .3; }
+
+@keyframes cloud-drift {
+  from { background-position-x: 0; }
+  to   { background-position-x: 100%; }
+}
+
+/* ---------- 비 ---------- */
+
+.scene__rain {
+  background-image:
+    repeating-linear-gradient(74deg,
+      rgba(255, 255, 255, 0) 0px,
+      rgba(255, 255, 255, 0) 6px,
+      rgba(255, 255, 255, .38) 6px,
+      rgba(255, 255, 255, .38) 7px),
+    repeating-linear-gradient(76deg,
+      rgba(255, 255, 255, 0) 0px,
+      rgba(255, 255, 255, 0) 13px,
+      rgba(255, 255, 255, .22) 13px,
+      rgba(255, 255, 255, .22) 14px);
+  background-size: 100% 26%, 100% 42%;
+  animation: rain-fall .55s linear infinite;
+}
+
+.scene[data-weather="rain"] .scene__rain { opacity: .7; }
+.scene[data-weather="storm"] .scene__rain { opacity: .85; }
+
+@keyframes rain-fall {
+  from { background-position: 0 0, 0 0; }
+  to   { background-position: -3% 26%, -6% 42%; }
+}
+
+/* ---------- 눈 ---------- */
+
+.scene__snow {
+  background-image:
+    radial-gradient(2.6px 2.6px at 14% 12%, rgba(255, 255, 255, .95), transparent),
+    radial-gradient(2px 2px   at 38% 32%, rgba(255, 255, 255, .8), transparent),
+    radial-gradient(3px 3px   at 62% 18%, rgba(255, 255, 255, .9), transparent),
+    radial-gradient(2.2px 2.2px at 82% 40%, rgba(255, 255, 255, .85), transparent),
+    radial-gradient(2.4px 2.4px at 26% 62%, rgba(255, 255, 255, .9), transparent),
+    radial-gradient(1.8px 1.8px at 54% 78%, rgba(255, 255, 255, .75), transparent),
+    radial-gradient(2.8px 2.8px at 90% 70%, rgba(255, 255, 255, .9), transparent);
+  background-size: 40% 40%;
+  animation: snow-fall 11s linear infinite;
+}
+
+.scene[data-weather="snow"] .scene__snow { opacity: .95; }
+
+@keyframes snow-fall {
+  from { background-position: 0 0; }
+  to   { background-position: 6% 40%; }
+}
+
+/* ---------- 번개 (뇌우) ---------- */
+
+.scene__flash {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, .1) 55%, transparent);
+}
+
+.scene[data-weather="storm"] .scene__flash {
+  animation: lightning 7s steps(1, end) infinite;
+}
+
+@keyframes lightning {
+  0%, 88% { opacity: 0; }
+  89%     { opacity: .55; }
+  90%     { opacity: 0; }
+  91%     { opacity: .8; }
+  93%     { opacity: 0; }
+  100%    { opacity: 0; }
+}
+
+/* ---------- 비네트: 텍스트 가독성 확보용 (항상 적용) ---------- */
+
+.scene__vignette {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .28) 0%, rgba(0, 0, 0, 0) 32%, rgba(0, 0, 0, .1) 62%, rgba(0, 0, 0, .42) 100%);
+}
+
+.scene[data-daytime="night"] .scene__vignette {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .38) 0%, rgba(0, 0, 0, .04) 38%, rgba(0, 0, 0, .18) 66%, rgba(0, 0, 0, .5) 100%);
+}
+
+/* ---------- 카드용 축소 씬: 입자와 구름 스케일을 줄인다 ---------- */
+
+.scene--card .scene__clouds--back  { background-size: 120% 70%; animation-duration: 60s; }
+.scene--card .scene__clouds--front { background-size: 150% 62%; animation-duration: 38s; }
+.scene--card .scene__snow          { background-size: 70% 70%; }
+.scene--card .scene__rain          { background-size: 100% 52%, 100% 84%; }
+.scene--card .scene__stars         { background-size: 160% 160%; }
+.scene--card .scene__sun {
+  background: radial-gradient(circle at 84% 16%, rgba(255, 250, 224, .95) 0%, rgba(255, 236, 170, .5) 12%, rgba(255, 226, 150, 0) 46%);
+}
+.scene--card .scene__moon {
+  background: radial-gradient(circle at 85% 18%, rgba(255, 255, 245, 1) 0%, rgba(255, 255, 245, 1) 4.5%, rgba(214, 226, 255, .26) 6%, rgba(180, 200, 255, 0) 24%);
+}
+.scene--card .scene__vignette {
+  background: linear-gradient(180deg, rgba(0, 0, 0, .06) 0%, rgba(0, 0, 0, .32) 100%);
+}
+
+/* ---------- 모션 최소화 (DESIGN.md 4.4) ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .scene__stars,
+  .scene__clouds,
+  .scene__rain,
+  .scene__snow,
+  .scene__flash {
+    animation: none !important;
+  }
+  .scene[data-weather="storm"] .scene__flash { opacity: .12; }
+  .scene > * { transition: none; }
+}
