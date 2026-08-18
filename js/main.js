@@ -19,6 +19,8 @@
       time: new Set()
     },
     detailEntry: null,
+    detailSpots: [],       // [{ name, lat, lon, isHome, weather }] — 랜드마크 + 인근 지구
+    detailSpotIndex: 0,    // 지도에서 현재 선택된 지점
     retryAction: null,  // 에러 화면의 "다시 시도" 가 실행할 동작
     cardClocks: []      // [{ el, utcOffset }] — 리스트의 현지 시각 갱신 대상
   };
@@ -138,6 +140,7 @@
 
   /* 리스트 화면의 전역 배경은 보는 사람의 현재 시간대를 따라간다 */
   function paintAmbientScene() {
+    scene.classList.remove('scene--photo'); // 리스트에서는 랜드마크 사진을 걷는다
     const hour = new Date().getHours();
     paintScene(scene, 'clear', hour >= 6 && hour < 19);
   }
@@ -365,18 +368,223 @@
     }, 20000);
   }
 
+  /* ---------- 인근 지구 선형 지도 ---------- */
+
+  const MAP_SIZE = 300;   // SVG viewBox 한 변
+  const MAP_PAD = 46;     // 라벨이 잘리지 않도록 두는 여백
+  const HULL_MARGIN = 24; // 지점들을 감싸는 윤곽선을 바깥으로 밀어내는 거리
+
+  /* 멀리 떨어진 지구 하나가 나머지를 한 점에 뭉치게 하는 걸 막는다.
+     중심에서의 방위와 거리 순서는 그대로 두고 거리만 완만하게 압축하는 축척이다.
+     실제 축척은 아니지만, 이 지도는 위치를 가리키는 개념도이므로 읽히는 쪽을 택했다. */
+  const MAP_COMPRESS = 0.62;
+
+  function compressRadially(points) {
+    const cx = points.reduce((s, p) => s + p.px, 0) / points.length;
+    const cy = points.reduce((s, p) => s + p.py, 0) / points.length;
+
+    const polar = points.map((p) => {
+      const dx = p.px - cx, dy = p.py - cy;
+      return { p, r: Math.hypot(dx, dy), a: Math.atan2(dy, dx) };
+    });
+    const maxR = Math.max(...polar.map((q) => q.r)) || 1;
+
+    return polar.map(({ p, r, a }) => {
+      const nr = Math.pow(r / maxR, MAP_COMPRESS);
+      return { ...p, px: cx + Math.cos(a) * nr, py: cy + Math.sin(a) * nr };
+    });
+  }
+
+  /* 좁은 범위에서는 경도 1도가 위도 1도보다 짧다. cos 보정을 해야 지도 비율이 실제와 맞는다.
+     그 뒤 가로세로 비율을 유지한 채 viewBox 안에 가운데 정렬한다. */
+  function projectPoints(points) {
+    const meanLat = points.reduce((s, p) => s + p.lat, 0) / points.length;
+    const k = Math.cos((meanLat * Math.PI) / 180);
+    const raw = compressRadially(points.map((p) => ({ ...p, px: p.lon * k, py: -p.lat })));
+
+    const xs = raw.map((p) => p.px);
+    const ys = raw.map((p) => p.py);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const span = Math.max(maxX - minX, maxY - minY) || 1;
+    const inner = MAP_SIZE - MAP_PAD * 2;
+    const offX = (span - (maxX - minX)) / 2;
+    const offY = (span - (maxY - minY)) / 2;
+
+    return raw.map((p) => ({
+      ...p,
+      x: MAP_PAD + ((p.px - minX + offX) / span) * inner,
+      y: MAP_PAD + ((p.py - minY + offY) / span) * inner
+    }));
+  }
+
+  /* 볼록 껍질 (Andrew's monotone chain) — 바깥 지점들만 남긴다 */
+  function convexHull(points) {
+    const pts = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+    if (pts.length < 3) return pts;
+
+    const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const half = (list) => {
+      const out = [];
+      for (const p of list) {
+        while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+        out.push(p);
+      }
+      out.pop();
+      return out;
+    };
+    return half(pts).concat(half(pts.slice().reverse()));
+  }
+
+  /* 껍질을 중심에서 바깥으로 밀어, 마커가 선 위에 얹히지 않고 안에 들어오게 한다 */
+  function expandFromCenter(hull, margin) {
+    const cx = hull.reduce((s, p) => s + p.x, 0) / hull.length;
+    const cy = hull.reduce((s, p) => s + p.y, 0) / hull.length;
+    return hull.map((p) => {
+      const dx = p.x - cx, dy = p.y - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      return { x: p.x + (dx / d) * margin, y: p.y + (dy / d) * margin };
+    });
+  }
+
+  /* 닫힌 Catmull-Rom 곡선 → 3차 베지어. 각진 다각형 대신 손으로 그린 듯한 윤곽이 된다. */
+  function smoothClosedPath(pts) {
+    const n = pts.length;
+    if (n < 3) return '';
+    const r = (v) => v.toFixed(1);
+    let d = `M ${r(pts[0].x)} ${r(pts[0].y)}`;
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+      d += ` C ${r(p1.x + (p2.x - p0.x) / 6)} ${r(p1.y + (p2.y - p0.y) / 6)},` +
+           ` ${r(p2.x - (p3.x - p1.x) / 6)} ${r(p2.y - (p3.y - p1.y) / 6)},` +
+           ` ${r(p2.x)} ${r(p2.y)}`;
+    }
+    return d + ' Z';
+  }
+
+  function renderMap(spots) {
+    const mapbox = $('mapbox');
+    const detail = document.querySelector('.detail');
+
+    if (!spots || spots.length < 2) {
+      mapbox.hidden = true;
+      detail.classList.add('detail--no-map');
+      $('map').innerHTML = '';
+      return;
+    }
+
+    mapbox.hidden = false;
+    detail.classList.remove('detail--no-map');
+
+    const pts = projectPoints(spots);
+    const home = pts[0];
+    const outline = smoothClosedPath(expandFromCenter(convexHull(pts), HULL_MARGIN));
+
+    const spokes = pts.slice(1)
+      .map((p) => `<line class="map__spoke" x1="${home.x.toFixed(1)}" y1="${home.y.toFixed(1)}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" />`)
+      .join('');
+
+    // 라벨 위치를 먼저 정한다: 중심보다 왼쪽 지점은 왼쪽으로 뽑아야 서로 부딪히지 않는다
+    const placed = pts.map((p, i) => {
+      const left = p.x < MAP_SIZE / 2;
+      return { i, left, anchor: left ? 'end' : 'start', tx: p.x + (left ? -8 : 8), ty: p.y + 2 };
+    });
+
+    // 같은 쪽에 붙은 라벨끼리 겹치면 아래로 밀어낸다 (라벨 + 온도 두 줄 = 약 13px)
+    const LABEL_H = 13;
+    ['end', 'start'].forEach((side) => {
+      placed.filter((l) => l.anchor === side).sort((a, b) => a.ty - b.ty)
+        .reduce((prev, cur) => {
+          if (prev && cur.ty - prev.ty < LABEL_H && Math.abs(cur.tx - prev.tx) < 70) {
+            cur.ty = prev.ty + LABEL_H;
+          }
+          return cur;
+        }, null);
+    });
+
+    const markers = pts.map((p, i) => {
+      const l = placed[i];
+      const cx = p.x.toFixed(1), cy = p.y.toFixed(1);
+      const tx = l.tx.toFixed(1);
+      return `
+        <g class="map__point${i === 0 ? ' map__point--home' : ''}" data-spot="${i}"
+           role="button" tabindex="0" aria-label="${escapeHTML(p.name)} 날씨 보기">
+          <circle class="map__hit" cx="${cx}" cy="${cy}" r="15" />
+          <circle class="map__dot" cx="${cx}" cy="${cy}" r="${i === 0 ? 4.5 : 3}" />
+          <text class="map__label" x="${tx}" y="${l.ty.toFixed(1)}" text-anchor="${l.anchor}">${escapeHTML(p.name)}</text>
+          <text class="map__temp" x="${tx}" y="${(l.ty + 9).toFixed(1)}" text-anchor="${l.anchor}" data-temp="${i}"></text>
+        </g>`;
+    }).join('');
+
+    $('map').innerHTML =
+      `<svg viewBox="0 0 ${MAP_SIZE} ${MAP_SIZE}" role="group" aria-label="인근 지역 지도">` +
+      `<path class="map__outline" d="${outline}" />${spokes}${markers}</svg>`;
+  }
+
+  /* 지도 마커의 온도 뱃지를 채운다 (날씨를 받아온 뒤 호출) */
+  function paintMapTemps(spots) {
+    spots.forEach((spot, i) => {
+      const el = $('map').querySelector(`[data-temp="${i}"]`);
+      if (el) el.textContent = spot.weather ? `${spot.weather.tempC}°` : '';
+    });
+  }
+
+  function markSelectedSpot(index) {
+    $('map').querySelectorAll('.map__point').forEach((g) => {
+      g.classList.toggle('is-selected', Number(g.dataset.spot) === index);
+    });
+  }
+
   /* ---------- 상세 화면 (PRD 5.6) ---------- */
+
+  /* 상세로 들어갈 때 그 랜드마크의 사진을 배경에 깐다.
+     검색으로 추가된 도시는 사진이 없으므로 CSS 씬만 남긴다. */
+  function applyScenePhoto(landmarkId) {
+    const known = landmarkId && LANDMARKS.some((l) => l.id === landmarkId);
+    if (!known) {
+      scene.classList.remove('scene--photo');
+      return;
+    }
+
+    const src = `assets/images/${landmarkId}.jpg`;
+    const img = new Image();
+    img.onload = () => {
+      // 로딩 중 화면이 바뀌었을 수 있으니 현재 상세와 같은 랜드마크일 때만 반영
+      if (state.detailEntry && state.detailEntry.point.id === landmarkId) {
+        $('scene-photo').style.backgroundImage = `url("${src}")`;
+        scene.classList.add('scene--photo');
+      }
+    };
+    img.onerror = () => scene.classList.remove('scene--photo');
+    img.src = src;
+  }
 
   async function openDetail(entry) {
     const { point } = entry;
     showLoading(`${point.city}의 하늘을 여는 중…`);
 
+    // 랜드마크 + 인근 지구를 한 배열로 묶어 요청 1회로 모두 가져온다.
+    // 그래야 지도에서 지점을 눌렀을 때 추가 요청 없이 즉시 바뀐다.
+    const districts = districtsFor(point.id) || [];
+    const spots = [{ name: point.name || point.city, lat: point.lat, lon: point.lon, isHome: true }]
+      .concat(districts.map((d) => ({ ...d, isHome: false })));
+
     try {
-      const weather = await withMinDelay(fetchWeather(point.lat, point.lon), MIN_LOADING_MS);
-      entry.weather = weather;
+      const results = await withMinDelay(fetchWeatherBatch(spots), MIN_LOADING_MS);
+
+      if (!results[0].weather) throw { type: results[0].error || 'nodata' };
+      results.forEach((r, i) => { spots[i].weather = r.weather; });
+
+      entry.weather = spots[0].weather;
       entry.error = null;
       state.detailEntry = entry;
-      renderDetail(entry);
+      state.detailSpots = spots;
+
+      renderMap(districts.length ? spots : null);
+      paintMapTemps(spots);
+      applyScenePhoto(point.id);
+      selectSpot(0);
+
       showView('detail');
       startDetailClock();
       $('detail-back').focus();
@@ -385,15 +593,29 @@
     }
   }
 
-  function renderDetail(entry) {
-    const { point, weather } = entry;
-    const isLandmark = point.name && point.name !== point.city;
+  /* 지도에서 고른 지점(0 = 랜드마크 자신)의 날씨로 오른쪽 패널과 배경을 갱신한다.
+     데이터는 이미 받아둔 상태라 네트워크 요청이 없다. */
+  function selectSpot(index) {
+    const spots = state.detailSpots;
+    if (!spots || !spots[index] || !spots[index].weather) return;
+
+    state.detailSpotIndex = index;
+    markSelectedSpot(index);
+
+    const entry = state.detailEntry;
+    const point = entry.point;
+    const spot = spots[index];
+    const weather = spot.weather;
 
     $('detail-country').textContent = point.country || '';
     $('detail-city').textContent = point.city;
-    // 랜드마크명이 없는 검색 도시는 행정구역으로 대신하되, 도시명과 같으면 비워둔다
-    const subtitle = isLandmark ? point.name : (point.admin === point.city ? '' : point.admin || '');
-    $('detail-landmark').textContent = subtitle;
+
+    // 0번은 랜드마크 자신, 그 외에는 선택한 지구 이름을 보여준다.
+    // 검색 도시는 랜드마크명이 없으므로 행정구역으로 대신하되 도시명과 같으면 비운다.
+    const isLandmark = point.name && point.name !== point.city;
+    $('detail-spot').textContent = index === 0
+      ? (isLandmark ? point.name : (point.admin === point.city ? '' : point.admin || ''))
+      : spot.name;
 
     $('detail-icon').textContent = weatherIcon(weather.category, weather.isDay);
     $('detail-temp').textContent = `${weather.tempC}°`;
@@ -410,9 +632,16 @@
     tickDetailClock();
   }
 
+  function currentSpotWeather() {
+    const spots = state.detailSpots;
+    const i = state.detailSpotIndex;
+    return spots && spots[i] ? spots[i].weather : null;
+  }
+
   function tickDetailClock() {
-    if (!state.detailEntry || !state.detailEntry.weather) return;
-    $('detail-clock').textContent = formatTime(state.detailEntry.weather.utcOffset, true);
+    const weather = currentSpotWeather();
+    if (!weather) return;
+    $('detail-clock').textContent = formatTime(weather.utcOffset, true);
   }
 
   function startDetailClock() {
@@ -510,6 +739,20 @@
 
     filterReset.addEventListener('click', resetFilters);
     $('filter-empty-reset').addEventListener('click', resetFilters);
+
+    // 지도 지점 선택 (마커는 다시 그려지므로 위임으로 처리)
+    $('map').addEventListener('click', (e) => {
+      const g = e.target.closest('.map__point');
+      if (g) selectSpot(Number(g.dataset.spot));
+    });
+
+    $('map').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const g = e.target.closest('.map__point');
+      if (!g) return;
+      e.preventDefault();
+      selectSpot(Number(g.dataset.spot));
+    });
 
     // 상세 / 에러
     $('detail-back').addEventListener('click', backToList);

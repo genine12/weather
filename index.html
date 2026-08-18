@@ -18,6 +18,7 @@
        (DESIGN.md 4.2 / 4.3)
        ============================================================ -->
   <div class="scene scene--full" id="scene" data-weather="clear" data-daytime="day" aria-hidden="true">
+    <div class="scene__photo" id="scene-photo"></div>
     <div class="scene__sky"></div>
     <div class="scene__sun"></div>
     <div class="scene__stars"></div>
@@ -108,33 +109,44 @@
       <button type="button" class="btn btn--ghost detail__back" id="detail-back">← 목록으로</button>
 
       <div class="detail">
-        <p class="detail__country" id="detail-country"></p>
-        <h2 class="detail__city" id="detail-city"></h2>
-        <p class="detail__landmark" id="detail-landmark"></p>
 
-        <p class="detail__clock" id="detail-clock">--:--:--</p>
-        <p class="detail__date" id="detail-date"></p>
+        <!-- 왼쪽: 인근 지구 선형 지도. 지구 데이터가 없는 랜드마크에서는 숨는다. -->
+        <aside class="mapbox" id="mapbox" hidden>
+          <p class="mapbox__title">인근 지역</p>
+          <div class="mapbox__canvas" id="map"></div>
+          <p class="mapbox__hint">지점을 누르면 그곳의 날씨를 봅니다</p>
+        </aside>
 
-        <div class="detail__weather">
-          <span class="detail__icon" id="detail-icon" aria-hidden="true"></span>
-          <span class="detail__temp" id="detail-temp"></span>
+        <!-- 오른쪽: 선택한 지점의 날씨 -->
+        <div class="detail__info">
+          <p class="detail__country" id="detail-country"></p>
+          <h2 class="detail__city" id="detail-city"></h2>
+          <p class="detail__spot" id="detail-spot"></p>
+
+          <p class="detail__clock" id="detail-clock">--:--:--</p>
+          <p class="detail__date" id="detail-date"></p>
+
+          <div class="detail__weather">
+            <span class="detail__icon" id="detail-icon" aria-hidden="true"></span>
+            <span class="detail__temp" id="detail-temp"></span>
+          </div>
+          <p class="detail__label" id="detail-label"></p>
+
+          <dl class="detail__meta">
+            <div class="detail__meta-item">
+              <dt>체감</dt>
+              <dd id="detail-feels">—</dd>
+            </div>
+            <div class="detail__meta-item">
+              <dt>바람</dt>
+              <dd id="detail-wind">—</dd>
+            </div>
+            <div class="detail__meta-item">
+              <dt>시간대</dt>
+              <dd id="detail-daynight">—</dd>
+            </div>
+          </dl>
         </div>
-        <p class="detail__label" id="detail-label"></p>
-
-        <dl class="detail__meta">
-          <div class="detail__meta-item">
-            <dt>체감</dt>
-            <dd id="detail-feels">—</dd>
-          </div>
-          <div class="detail__meta-item">
-            <dt>바람</dt>
-            <dd id="detail-wind">—</dd>
-          </div>
-          <div class="detail__meta-item">
-            <dt>시간대</dt>
-            <dd id="detail-daynight">—</dd>
-          </div>
-        </dl>
       </div>
     </section>
 
@@ -154,6 +166,7 @@
   </main>
 
   <script src="js/landmarks.js"></script>
+  <script src="js/districts.js"></script>
   <script src="js/api.js"></script>
   <script src="js/main.js"></script>
 </body>

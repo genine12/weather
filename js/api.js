@@ -49,46 +49,31 @@ async function fetchJSON(url) {
   }
 }
 
-/* Open-Meteo 응답 1건 → 앱 내부에서 쓰는 단일 형태로 정규화.
-   두 가지 응답 형태를 모두 받는다:
-   - current_weather=true  → raw.current_weather (배치 조회용, 체감 온도 없음)
-   - current=...           → raw.current         (상세 조회용, 체감 온도 포함)
-   두 파라미터를 동시에 보내면 current 쪽이 무시되므로 요청을 나눠서 쓴다. */
+/* 배치와 단건이 같은 필드를 쓰도록 통일한 파라미터.
+   구형 `current_weather=true`는 체감 온도를 주지 않고, 두 파라미터를 함께 보내면
+   `current` 쪽이 무시된다. 그래서 어디서나 `current=`만 쓴다. */
+const CURRENT_FIELDS = 'temperature_2m,apparent_temperature,is_day,weather_code,wind_speed_10m';
+
+/* Open-Meteo 응답 1건 → 앱 내부에서 쓰는 단일 형태로 정규화 */
 function normalizeWeather(raw) {
-  const legacy = raw && raw.current_weather;
-  const modern = raw && raw.current;
+  const current = raw && raw.current;
 
-  let tempC;
-  let code;
-  let isDay;
-  let wind;
-  let apparent = null;
-
-  if (modern && typeof modern.temperature_2m === 'number') {
-    tempC = modern.temperature_2m;
-    code = modern.weather_code;
-    isDay = modern.is_day;
-    wind = modern.wind_speed_10m;
-    if (typeof modern.apparent_temperature === 'number') apparent = Math.round(modern.apparent_temperature);
-  } else if (legacy && typeof legacy.temperature === 'number') {
-    tempC = legacy.temperature;
-    code = legacy.weathercode;
-    isDay = legacy.is_day;
-    wind = legacy.windspeed;
-  } else {
+  if (!current || typeof current.temperature_2m !== 'number') {
     throw apiError('nodata', '날씨 데이터가 비어 있습니다.');
   }
 
-  const info = describeWeather(code);
+  const info = describeWeather(current.weather_code);
 
   return {
-    tempC: Math.round(tempC),
-    feelsLike: apparent,
-    windSpeed: wind,
-    code: code,
+    tempC: Math.round(current.temperature_2m),
+    feelsLike: typeof current.apparent_temperature === 'number'
+      ? Math.round(current.apparent_temperature)
+      : null,
+    windSpeed: current.wind_speed_10m,
+    code: current.weather_code,
     category: info.category,
     label: info.label,
-    isDay: isDay === 1,
+    isDay: current.is_day === 1,
     utcOffset: raw.utc_offset_seconds || 0,
     timezone: raw.timezone || 'UTC',
     fetchedAt: Date.now()
@@ -103,7 +88,7 @@ async function fetchWeatherBatch(points) {
   const params = new URLSearchParams({
     latitude: points.map((p) => p.lat).join(','),
     longitude: points.map((p) => p.lon).join(','),
-    current_weather: 'true',
+    current: CURRENT_FIELDS,
     timezone: 'auto'
   });
 
@@ -129,15 +114,15 @@ async function fetchWeather(lat, lon, options) {
   const key = cacheKey(lat, lon);
   const cached = weatherCache.get(key);
 
-  // 체감 온도가 이미 채워진 캐시만 상세 화면에서 재사용한다 (PRD 9)
-  if (!opts.force && cached && Date.now() - cached.ts < CACHE_TTL && cached.data.feelsLike !== null) {
+  // 배치와 같은 필드를 받으므로 배치가 채운 캐시를 그대로 재사용할 수 있다 (PRD 9)
+  if (!opts.force && cached && Date.now() - cached.ts < CACHE_TTL) {
     return cached.data;
   }
 
   const params = new URLSearchParams({
     latitude: lat,
     longitude: lon,
-    current: 'temperature_2m,apparent_temperature,is_day,weather_code,wind_speed_10m',
+    current: CURRENT_FIELDS,
     timezone: 'auto'
   });
 
