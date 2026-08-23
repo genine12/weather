@@ -1,0 +1,336 @@
+/* ==========================================================================
+   intro.css — 인트로 화면 전용 (intro.html)
+   토큰·리셋은 style.css를 그대로 쓰고, 여기서는 인트로 레이어만 정의한다.
+   배경 씬(weather-bg.css)은 쓰지 않는다 — 하늘은 아래 그라디언트가, 섬은 3D가 담당.
+   모바일 퍼스트 / 브레이크포인트: 768px, 1440px
+   ========================================================================== */
+
+:root {
+  /* 맑음·낮 씬(DESIGN.md 4.2, #4A9EE0 → #BFE3F5)을 3-스톱으로 늘린 값.
+     위가 진하고 아래로 갈수록 옅어지는 실제 하늘의 밝기 분포를 따라야 깊이가 생긴다. */
+  --intro-sky-top: #2b86d6;
+  --intro-sky-mid: #6db8e8;
+  --intro-sky-bottom: #c9e5f6;
+
+  /* 밝은 하늘 위의 흰 글씨라 style.css의 --shadow-text(검정 기반)는 너무 무겁다.
+     하늘색 계열의 옅은 그림자여야 "조용히" 떠 있는 느낌이 산다. */
+  --intro-text-shadow: 0 2px 20px rgba(30, 80, 130, .35);
+}
+
+/* ---------- 페이지 ---------- */
+
+.intro-page {
+  /* style.css의 body는 어두운 바탕(#101820)과 검은 text-shadow를 깔아 두었다.
+     인트로는 밝은 하늘이므로 둘 다 덮어쓴다. */
+  background: var(--intro-sky-bottom);
+  text-shadow: none;
+  overflow: hidden;
+  min-height: 100svh;
+}
+
+.intro {
+  position: relative;
+  width: 100%;
+  /* dvh는 모바일 주소창이 접힐 때 캔버스가 잘리는 걸 막는다. vh는 폴백. */
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* 레이어 공통 — 전부 화면을 꽉 채우고 z-index로만 순서를 잡는다 */
+.intro__sky,
+.intro__haze,
+.intro__clouds,
+.intro__canvas,
+.intro__vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---------- 1. 하늘 ---------- */
+
+.intro__sky {
+  z-index: 0;
+  background: linear-gradient(
+    to bottom,
+    var(--intro-sky-top) 0%,
+    var(--intro-sky-mid) 46%,
+    var(--intro-sky-bottom) 100%
+  );
+}
+
+/* ---------- 2. 지평선 빛무리 ----------
+   대기 원근(aerial perspective) 흉내. 화면 아래쪽에 빛이 고이면 그쪽이 멀어 보인다. */
+
+.intro__haze {
+  z-index: 1;
+  background:
+    radial-gradient(120% 55% at 50% 82%, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, 0) 64%),
+    radial-gradient(64% 36% at 74% 20%, rgba(255, 249, 224, .2) 0%, rgba(255, 249, 224, 0) 70%);
+  animation: intro-breathe 12s ease-in-out infinite;
+}
+
+@keyframes intro-breathe {
+  0%, 100% { opacity: .78; }
+  50%      { opacity: 1; }
+}
+
+/* ---------- 3·5. 구름 ----------
+   이미지 없이 radial-gradient를 겹쳐 그린다. 프로젝트가 "외부 이미지 의존 없음"
+   (DESIGN.md 1)을 지켜왔고, 어차피 크게 블러 처리되므로 형태 디테일이 필요 없다.
+   폭을 200%로 잡고 -50% 이동시켜야 이음매 없이 순환한다. */
+
+.intro__clouds {
+  width: 200%;
+  left: 0;
+  right: auto;
+  will-change: transform;
+}
+
+.intro__clouds--far {
+  z-index: 2;
+  height: 62%;
+  top: 4%;
+  opacity: .78;
+  filter: blur(11px);
+  /* 덩어리 3개를 0~50% 구간에 배치하고 +50% 위치에 그대로 복제한다.
+     드리프트가 요소 폭의 -50%만큼 움직이므로, 이렇게 해야 이음매 없이 순환한다.
+     각 덩어리는 밑면 높이를 맞춘 납작한 타원 3개 — 옆으로 넓고 아래가 평평해야
+     동그란 얼룩이 아니라 구름으로 읽힌다. */
+  background:
+    radial-gradient(7% 4.5% at 5% 40%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(9% 6% at 9% 37%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(6.5% 4% at 13% 40.5%, #fff 0%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(6% 4% at 21% 20%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(8.5% 5.5% at 25% 17.5%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(6% 3.6% at 29% 20.6%, #fff 0%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(7.5% 5% at 37% 62%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(9.5% 6.5% at 42% 59%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(6% 4% at 46.5% 62.6%, #fff 0%, rgba(255, 255, 255, 0) 74%),
+
+    radial-gradient(7% 4.5% at 55% 40%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(9% 6% at 59% 37%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(6.5% 4% at 63% 40.5%, #fff 0%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(6% 4% at 71% 20%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(8.5% 5.5% at 75% 17.5%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(6% 3.6% at 79% 20.6%, #fff 0%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(7.5% 5% at 87% 62%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(9.5% 6.5% at 92% 59%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(6% 4% at 96.5% 62.6%, #fff 0%, rgba(255, 255, 255, 0) 74%);
+  animation: intro-drift 90s linear infinite;
+}
+
+/* 앞 구름은 먼 구름의 2배 속도로 흐른다. 이 속도 차이가 시차를 만든다. */
+.intro__clouds--near {
+  z-index: 4;
+  height: 46%;
+  top: auto;
+  bottom: -12%;
+  opacity: .46;
+  filter: blur(26px);
+  /* 앞쪽이라 더 크고 성기게. 같은 방식으로 0~50%에 2덩어리, +50%에 복제. */
+  background:
+    radial-gradient(11% 9% at 11% 52%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(14% 12% at 17% 48%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(9% 7.5% at 23% 53%, #fff 0%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(10% 8% at 33% 78%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(13% 11% at 40% 74%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+
+    radial-gradient(11% 9% at 61% 52%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(14% 12% at 67% 48%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(9% 7.5% at 73% 53%, #fff 0%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(10% 8% at 83% 78%, #fff 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(13% 11% at 90% 74%, #fff 0%, rgba(255, 255, 255, 0) 72%);
+  animation: intro-drift 45s linear infinite;
+}
+
+@keyframes intro-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+
+/* ---------- 4. 섬 (WebGL) ---------- */
+
+.intro__canvas {
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: block;
+  /* 로드 전에는 비어 있다. js/intro.js가 등장 시점에 is-ready를 붙인다. */
+  opacity: 0;
+  transition: opacity 700ms ease-out;
+}
+
+.intro__canvas.is-ready { opacity: 1; }
+
+/* ---------- 6. 비네트 ---------- */
+
+.intro__vignette {
+  z-index: 5;
+  background: radial-gradient(
+    118% 88% at 50% 44%,
+    rgba(0, 40, 70, 0) 52%,
+    rgba(0, 40, 70, .16) 100%
+  );
+}
+
+/* ---------- 타이틀 ----------
+   "조용히 떠올랐다가 사라지는 글씨" — 가운데 위. */
+
+.intro__title {
+  position: absolute;
+  z-index: 6;
+  top: 15vh;
+  top: 15dvh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  padding: 0 24px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.intro__ko {
+  font-size: clamp(30px, 8.5vw, 46px);
+  font-weight: 200;
+  line-height: 1.25;
+  letter-spacing: .01em;
+  color: #fff;
+  text-shadow: var(--intro-text-shadow);
+  animation: intro-title-in 1.5s cubic-bezier(.16, .84, .44, 1) .4s both,
+             intro-title-out 1.8s cubic-bezier(.4, 0, .3, 1) 4.9s both;
+}
+
+.intro__en {
+  margin-top: 14px;
+  font-size: clamp(11px, 3.2vw, 15px);
+  font-weight: 200;
+  letter-spacing: .24em;
+  /* letter-spacing이 마지막 글자 뒤에도 붙어 중앙 정렬이 왼쪽으로 밀린다.
+     그만큼 왼쪽 들여쓰기로 상쇄한다. */
+  text-indent: .24em;
+  color: rgba(255, 255, 255, .94);
+  text-shadow: var(--intro-text-shadow);
+  animation: intro-title-in 1.4s cubic-bezier(.16, .84, .44, 1) .9s both,
+             intro-title-out 1.8s cubic-bezier(.4, 0, .3, 1) 4.9s both;
+}
+
+@keyframes intro-title-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* 페이드아웃(1.8s)이 페이드인(1.5s)보다 길다. 사라지는 쪽이 더 느려야
+   "조용히 흩어진다"로 읽힌다. 나타나는 것보다 빨리 사라지면 꺼진 것처럼 보인다. */
+@keyframes intro-title-out {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(-12px); }
+}
+
+/* ---------- 진입 버튼 ----------
+   화면 전체가 히트 영역이고, 보이는 건 하단의 라벨뿐이다. */
+
+.intro__enter {
+  position: absolute;
+  z-index: 7;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: calc(48px + env(safe-area-inset-bottom));
+  background: none;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.intro__enter-label {
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: .14em;
+  text-indent: .14em;
+  color: rgba(255, 255, 255, .9);
+  text-shadow: var(--intro-text-shadow);
+  padding: 10px 22px;
+  border: 1px solid rgba(255, 255, 255, .38);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, .14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  /* 글씨가 다 사라진 뒤(6.7s)에야 나타난다 */
+  animation: intro-hint-in 1.2s ease-out 6.9s both;
+  transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
+}
+
+.intro__enter:hover .intro__enter-label {
+  background: rgba(255, 255, 255, .24);
+  border-color: rgba(255, 255, 255, .55);
+  transform: translateY(-2px);
+}
+
+.intro__enter:focus-visible { outline: none; }
+
+.intro__enter:focus-visible .intro__enter-label {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@keyframes intro-hint-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- 태블릿 (768~) ---------- */
+
+@media (min-width: 768px) {
+  .intro__title { top: 13vh; top: 13dvh; }
+  .intro__ko    { font-size: clamp(44px, 5.4vw, 60px); }
+  .intro__en    { margin-top: 18px; font-size: 16px; }
+  .intro__enter { padding-bottom: 56px; }
+}
+
+/* ---------- 데스크톱 (1440~) ---------- */
+
+@media (min-width: 1440px) {
+  .intro__title { top: 12vh; top: 12dvh; }
+  .intro__ko    { font-size: 68px; }
+  .intro__en    { font-size: 17px; }
+}
+
+/* ---------- 모션 접근성 (DESIGN.md 4.4) ----------
+   weather-bg.css가 비·눈·번개를 멈추는 것과 같은 방침.
+   글씨의 나타남·사라짐 자체는 콘텐츠의 일부라 남기고, 이동만 걷어낸다. */
+
+@media (prefers-reduced-motion: reduce) {
+  .intro__haze,
+  .intro__clouds--far,
+  .intro__clouds--near {
+    animation: none;
+  }
+
+  .intro__ko,
+  .intro__en {
+    animation-name: intro-fade-in, intro-fade-out;
+  }
+
+  .intro__enter-label {
+    animation-name: intro-fade-in;
+    transition: none;
+  }
+
+  .intro__enter:hover .intro__enter-label { transform: none; }
+
+  @keyframes intro-fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  @keyframes intro-fade-out {
+    from { opacity: 1; }
+    to   { opacity: 0; }
+  }
+}

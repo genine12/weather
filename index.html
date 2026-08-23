@@ -2,23 +2,21 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>지금, 저 도시는 — 랜드마크 날씨</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>지금, 저 도시는</title>
   <meta name="description" content="전 세계 랜드마크의 지금 이 순간 날씨와 현지 시각을 확인하세요." />
-  <!-- 파일 추가 없이 인라인 SVG로 파비콘을 대신한다 (해 + 구름) -->
+  <meta name="theme-color" content="#4a9ee0" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%234a9ee0'/><circle cx='12' cy='11' r='5' fill='%23ffd770'/><g fill='%23ffffff'><circle cx='12' cy='21' r='5'/><circle cx='18' cy='19' r='6.5'/><circle cx='23' cy='22' r='4.5'/><rect x='12' y='21' width='11' height='5.5' rx='2.75'/></g></svg>" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/weather-bg.css" />
+  <link rel="stylesheet" href="css/glass.css" />
+  <link rel="stylesheet" href="css/app.css" />
 </head>
-<body>
+<body class="app-page">
 
-  <!-- ============================================================
-       전역 배경 씬 — data-weather / data-daytime 에 따라 레이어가 켜진다
-       (DESIGN.md 4.2 / 4.3)
-       ============================================================ -->
+  <!-- 배경 씬 — data-weather × data-daytime 으로 10개 씬이 갈린다 (DESIGN.md 4.2) -->
   <div class="scene scene--full" id="scene" data-weather="clear" data-daytime="day" aria-hidden="true">
-    <div class="scene__photo" id="scene-photo"></div>
     <div class="scene__sky"></div>
     <div class="scene__sun"></div>
     <div class="scene__stars"></div>
@@ -31,126 +29,79 @@
     <div class="scene__vignette"></div>
   </div>
 
+  <!-- 3D 무대 — 날씨 섬과 지구본이 여기서 교대로 산다 -->
+  <canvas class="stage" id="stage" aria-hidden="true"></canvas>
+
   <main class="app">
 
-    <!-- ==================== 로딩 화면 (PRD 5.1) ==================== -->
+    <!-- 로딩 -->
     <section class="view view--center is-active" id="view-loading" aria-live="polite">
       <div class="loader">
         <div class="loader__ring"></div>
-        <p class="loader__message" id="loader-message">전 세계 하늘을 살펴보는 중…</p>
+        <p class="loader__message" id="loader-message">지금 하늘을 살펴보는 중…</p>
       </div>
     </section>
 
-    <!-- ==================== 리스트 화면 (PRD 5.5) ==================== -->
-    <section class="view view--list" id="view-list">
+    <!-- 메인 -->
+    <section class="view view--main" id="view-main">
+      <div class="wbar-slot" id="wbar-slot"></div>
 
-      <header class="topbar">
-        <div class="topbar__brand">
-          <h1 class="topbar__title">지금, 저 도시는</h1>
-          <p class="topbar__subtitle">전 세계 랜드마크의 이 순간 날씨와 현지 시각</p>
-        </div>
+      <!-- 지구본에서 호버 중인 대륙 이름 -->
+      <p class="continent-label" id="continent-label" aria-live="polite"></p>
 
-        <!-- 도시 검색 (PRD 5.3) -->
-        <div class="search" id="search">
-          <label class="search__field">
-            <span class="search__icon" aria-hidden="true">⌕</span>
-            <input
-              type="search"
-              id="search-input"
-              class="search__input"
-              placeholder="도시 검색 (예: 바르셀로나)"
-              autocomplete="off"
-              aria-label="도시 검색"
-              aria-expanded="false"
-              aria-controls="search-results"
-            />
-            <button type="button" class="search__clear" id="search-clear" aria-label="검색어 지우기" hidden>×</button>
+      <!-- 대륙을 고르면 그 랜드마크들이 유리 패널 한 장에 행으로 쌓인다.
+           패널 바깥(막)을 누르면 지구본으로 돌아간다 -->
+      <div class="landmark-list" id="landmark-list" hidden></div>
+
+      <!-- 도시 검색 (좌측 하단 돋보기) — 열리면 유리바·독이 물러나고 검색창만 남는다 -->
+      <div class="searchpanel" id="searchpanel" hidden>
+        <div class="searchpanel__box glass">
+          <label class="searchpanel__field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" aria-hidden="true" class="searchpanel__icon">
+              <circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>
+            </svg>
+            <input type="search" id="search-input" class="searchpanel__input"
+                   placeholder="도시 검색 (예: 바르셀로나)" autocomplete="off"
+                   aria-label="도시 검색" aria-expanded="false" aria-controls="search-results" />
           </label>
-          <div class="search__panel" id="search-results" role="listbox" hidden></div>
+          <div class="searchpanel__results" id="search-results" role="listbox"></div>
         </div>
-      </header>
-
-      <!-- 필터 (PRD 5.4) -->
-      <div class="filters" id="filters">
-        <div class="filters__row">
-          <span class="filters__label">대륙</span>
-          <div class="chips" id="chips-continent" role="group" aria-label="대륙 필터"></div>
-        </div>
-        <div class="filters__row">
-          <span class="filters__label">날씨</span>
-          <div class="chips" id="chips-weather" role="group" aria-label="날씨 필터"></div>
-        </div>
-        <div class="filters__row">
-          <span class="filters__label">시간대</span>
-          <div class="chips" id="chips-time" role="group" aria-label="시간대 필터"></div>
-          <button type="button" class="filters__reset" id="filter-reset" hidden>필터 초기화</button>
-        </div>
+        <!-- 닫기 버튼은 따로 두지 않는다. 검색창 바깥(이 막)을 누르면 이전 화면으로 돌아간다 -->
+        <p class="searchpanel__tip" aria-hidden="true">바깥을 누르면 돌아가요</p>
       </div>
 
-      <p class="list-count" id="list-count" aria-live="polite"></p>
+      <!-- 하단 독 — 좌: 검색 / 우: 지구본 -->
+      <div class="dock">
+        <button type="button" class="dock__btn" id="btn-search" aria-label="도시 검색">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>
+          </svg>
+        </button>
 
-      <div class="grid" id="grid"></div>
+        <!-- 가운데: 다른 곳을 보고 있을 때만 뜨는 "현위치로 돌아가기" -->
+        <button type="button" class="dock__home" id="btn-home" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.4"/>
+          </svg>
+          현위치로 돌아가기
+        </button>
 
-      <!-- 필터 결과 없음 (PRD 5.2) -->
-      <div class="empty" id="filter-empty" hidden>
-        <p class="empty__icon" aria-hidden="true">◌</p>
-        <h2 class="empty__title">조건에 맞는 도시가 없어요</h2>
-        <p class="empty__message">필터를 조금 넓혀보시겠어요?</p>
-        <button type="button" class="btn" id="filter-empty-reset">필터 초기화</button>
-      </div>
-
-      <footer class="footer">
-        <p>날씨 · 지오코딩 데이터 제공 : <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>
-      </footer>
-    </section>
-
-    <!-- ==================== 상세 화면 (PRD 5.6) ==================== -->
-    <section class="view view--detail" id="view-detail" aria-live="polite">
-      <button type="button" class="btn btn--ghost detail__back" id="detail-back">← 목록으로</button>
-
-      <div class="detail">
-
-        <!-- 왼쪽: 인근 지구 선형 지도. 지구 데이터가 없는 랜드마크에서는 숨는다. -->
-        <aside class="mapbox" id="mapbox" hidden>
-          <p class="mapbox__title">인근 지역</p>
-          <div class="mapbox__canvas" id="map"></div>
-          <p class="mapbox__hint">지점을 누르면 그곳의 날씨를 봅니다</p>
-        </aside>
-
-        <!-- 오른쪽: 선택한 지점의 날씨 -->
-        <div class="detail__info">
-          <p class="detail__country" id="detail-country"></p>
-          <h2 class="detail__city" id="detail-city"></h2>
-          <p class="detail__spot" id="detail-spot"></p>
-
-          <p class="detail__clock" id="detail-clock">--:--:--</p>
-          <p class="detail__date" id="detail-date"></p>
-
-          <div class="detail__weather">
-            <span class="detail__icon" id="detail-icon" aria-hidden="true"></span>
-            <span class="detail__temp" id="detail-temp"></span>
-          </div>
-          <p class="detail__label" id="detail-label"></p>
-
-          <dl class="detail__meta">
-            <div class="detail__meta-item">
-              <dt>체감</dt>
-              <dd id="detail-feels">—</dd>
-            </div>
-            <div class="detail__meta-item">
-              <dt>바람</dt>
-              <dd id="detail-wind">—</dd>
-            </div>
-            <div class="detail__meta-item">
-              <dt>시간대</dt>
-              <dd id="detail-daynight">—</dd>
-            </div>
-          </dl>
-        </div>
+        <button type="button" class="dock__btn" id="btn-globe" aria-label="지구본으로 다른 곳 보기"
+                aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3 12h18"/>
+            <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z"/>
+          </svg>
+        </button>
       </div>
     </section>
 
-    <!-- ==================== 에러 화면 (PRD 5.2) ==================== -->
+    <!-- 에러 -->
     <section class="view view--center" id="view-error" aria-live="assertive">
       <div class="empty">
         <p class="empty__icon" aria-hidden="true">⚠︎</p>
@@ -158,7 +109,6 @@
         <p class="empty__message" id="error-message">잠시 후 다시 시도해 주세요.</p>
         <div class="empty__actions">
           <button type="button" class="btn" id="error-retry">다시 시도</button>
-          <button type="button" class="btn btn--ghost" id="error-back" hidden>목록으로</button>
         </div>
       </div>
     </section>
@@ -166,8 +116,18 @@
   </main>
 
   <script src="js/landmarks.js"></script>
-  <script src="js/districts.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/wbar.js"></script>
   <script src="js/main.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.184.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.184.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="js/stage.js"></script>
 </body>
 </html>

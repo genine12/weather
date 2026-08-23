@@ -1,0 +1,335 @@
+/* ==========================================================================
+   app.css — 새 index 레이아웃 (유리바 · 3D 무대 · 하단 독)
+   토큰과 리셋은 style.css를 따른다.
+   ========================================================================== */
+
+.app-page {
+  min-height: 100svh;
+  overflow: hidden;
+}
+
+/* ---------- 포인터 통과 ----------
+   .app 과 .view--main 은 화면 전체를 덮지만 그 자체는 아무것도 받지 않는다.
+   그래야 사이 빈 공간의 포인터가 아래 3D 캔버스(#stage)까지 내려가
+   섬을 돌리고 지구본 대륙을 고를 수 있다. 실제 UI 조각들만 다시 켠다. */
+
+.app {
+  position: relative;
+  z-index: 1;
+  height: 100vh;
+  height: 100dvh;
+  pointer-events: none;
+}
+
+.view { pointer-events: auto; }
+.view--main { pointer-events: none; }
+
+/* ---------- 메인 뷰 ---------- */
+
+.view--main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));
+}
+
+/* 유리바는 위쪽 공백에 뜬다. 아래 남는 공간이 3D 섬 자리다.
+   여기는 스크롤 컨테이너가 아니다 — 유리(backdrop-filter)를 overflow 컨테이너로
+   감싸면 둥근 모서리에 사각 음영이 생긴다. 긴 예보는 .wbar__days 안에서 스크롤한다. */
+.wbar-slot {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  flex: none;
+  transition: opacity 320ms ease, transform 320ms ease;
+}
+
+/* 등장 — transform만 (opacity를 쓰면 슬롯이 backdrop root가 되어 유리 흐림이 죽는다) */
+.view--main.is-active .wbar-slot { animation: wbar-slot-in 460ms cubic-bezier(.2, .9, .3, 1) both; }
+
+@keyframes wbar-slot-in {
+  from { transform: translateY(-12px); }
+  to   { transform: none; }
+}
+
+/* ---------- 데스크톱 ---------- */
+
+@media (min-width: 1440px) {
+  .wbar-slot { max-width: 620px; }
+}
+
+/* ---------- 3D 무대 ----------
+   배경 씬(#scene, z-index 0)과 UI(.app, z-index 1) 사이에 놓인다.
+   항상 포인터를 받는다 — 섬 모드에서는 드래그 회전·하늘 요소 호버,
+   지구본 모드에서는 대륙 호버·선택. UI 조각이 위에 있으면 그쪽이 먼저 받는다. */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  display: block;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.stage.is-dragging { cursor: grabbing; }
+.stage.is-hover { cursor: pointer; }
+
+/* ---------- 하단 독 ----------
+   좌우 대칭으로 두 개. 가운데는 3D를 가리지 않게 비운다. */
+
+.dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;   /* 좌 버튼 | 가운데(현위치) | 우 버튼 */
+  align-items: center;
+  justify-items: center;
+  padding: 0 22px;
+  pointer-events: none;   /* 사이 빈 공간은 3D가 받는다 */
+  z-index: 3;
+  transition: opacity 240ms ease, transform 240ms ease;
+}
+
+/* 세 칸의 자리를 못 박는다 — 가운데(현위치)가 숨어 있을 때 지구본이 가운데로
+   밀려오지 않게. grid 자동 배치는 보이는 항목 순서로 채우기 때문이다. */
+#btn-search { grid-column: 1; }
+.dock__home { grid-column: 2; }
+#btn-globe  { grid-column: 3; }
+
+/* 현위치로 돌아가기 — 버튼이 아니라 작은 글씨 한 줄(배경·테두리 없음).
+   다른 곳을 보고 있을 때만 보인다 */
+.dock__home {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;          /* 누르는 영역만 넓히고 배경은 없다 */
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: .01em;
+  color: rgba(255, 255, 255, .78);
+  text-shadow: 0 1px 10px rgba(10, 40, 70, .5);
+  cursor: pointer;
+  transition: color 200ms ease, opacity 200ms ease;
+  animation: dock-home-in 320ms cubic-bezier(.2, .9, .3, 1) both;
+}
+
+.dock__home svg { width: 12px; height: 12px; flex: none; opacity: .85; }
+.dock__home:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+
+@keyframes dock-home-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.dock__btn {
+  pointer-events: auto;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .15);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .28),
+    inset 0 1px 0 rgba(255, 255, 255, .5),
+    0 10px 26px rgba(12, 40, 70, .2);
+  color: #fff;
+  cursor: pointer;
+  transition: background 200ms ease, transform 200ms ease, box-shadow 200ms ease;
+}
+
+.dock__btn svg { width: 23px; height: 23px; }
+
+.dock__btn:hover {
+  background: rgba(255, 255, 255, .26);
+  transform: translateY(-2px);
+}
+
+.dock__btn[aria-pressed="true"] {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 10px 26px rgba(12, 40, 70, .2);
+  color: var(--accent-ink);
+}
+
+/* ---------- 대륙 이름 ----------
+   지구본 호버·선택 시 상단에 흰색 가는 글씨로 (인트로 타이포와 같은 계열) */
+
+.continent-label {
+  position: absolute;
+  top: 12vh;
+  top: 12dvh;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: clamp(26px, 7vw, 38px);
+  font-weight: 200;
+  letter-spacing: .02em;
+  color: #fff;
+  text-shadow: 0 2px 20px rgba(10, 40, 70, .45);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 260ms ease, transform 260ms ease;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.continent-label.is-on { opacity: 1; transform: translateY(0); }
+
+/* ---------- 대륙별 랜드마크 목록 ----------
+   화면 전체를 덮는 투명한 막 위에, 아래쪽에서 올라오는 유리 패널 하나.
+   막(바깥)을 누르면 지구본으로 돌아간다 — 별도의 뒤로 가기 버튼은 두지 않는다.
+   대륙 이름은 위의 .continent-label이 그대로 맡는다. */
+
+.landmark-list {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: calc(12dvh + 64px) 16px calc(20px + env(safe-area-inset-bottom));
+  background: rgba(8, 26, 44, .26);
+  animation: overlay-in 240ms ease both;
+}
+
+@keyframes overlay-in { from { opacity: 0; } to { opacity: 1; } }
+
+.landmark-list .llist { max-height: 100%; }
+
+/* ---------- 유리바가 뜨고 지는 방식 ---------- */
+
+.view--main.is-globe .wbar-slot,
+.view--main.is-search .wbar-slot {
+  opacity: 0;
+  transform: translateY(-14px);
+  pointer-events: none;
+}
+
+/* 검색·랜드마크 목록 중에는 독도 물러난다 — 패널 뒤로 비치지 않고,
+   바깥 탭 한 번이면 어차피 이전 화면(독 포함)으로 돌아온다 */
+.view--main.is-search .dock,
+.view--main.is-list .dock { opacity: 0; transform: translateY(10px); }
+.view--main.is-search .dock__btn,
+.view--main.is-list .dock__btn,
+.view--main.is-search .dock__home,
+.view--main.is-list .dock__home { pointer-events: none; }
+
+/* 섬 모드에서 `is-interactive`는 이제 의미가 없지만(항상 받는다),
+   지구본 쪽에서 커서 힌트로 쓰므로 남겨 둔다 */
+.stage.is-interactive { cursor: grab; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wbar-slot, .continent-label, .dock, .dock__btn, .dock__home { transition-duration: 1ms; }
+  .landmark-list, .dock__home { animation-duration: 1ms; }
+}
+
+/* ---------- 검색 패널 ----------
+   화면 전체가 막이고, 막을 누르면 닫힌다(이전 화면으로).
+   유리바·독은 물러나 있어 화면에는 검색창만 남는다. */
+
+.searchpanel {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(64px + env(safe-area-inset-top)) 16px 16px;
+  background: rgba(8, 26, 44, .22);
+  animation: overlay-in 240ms ease both;
+  cursor: default;
+}
+
+.searchpanel__box {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  animation: searchbox-in 320ms cubic-bezier(.2, .9, .3, 1) both;
+}
+
+@keyframes searchbox-in {
+  from { opacity: 0; transform: translateY(-10px) scale(.98); }
+  to   { opacity: 1; transform: none; }
+}
+
+.searchpanel__field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.searchpanel__icon { width: 20px; height: 20px; flex: none; color: rgba(255, 255, 255, .8); }
+
+.searchpanel__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  color: #fff;
+  font-size: 16px;   /* 16px 미만이면 iOS가 포커스 시 화면을 확대한다 */
+  font-weight: 300;
+}
+
+.searchpanel__input::placeholder { color: rgba(255, 255, 255, .58); }
+.searchpanel__input::-webkit-search-cancel-button { display: none; }
+
+.searchpanel__tip {
+  margin: 14px auto 0;
+  font-size: 12px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, .55);
+  text-align: center;
+  pointer-events: none;
+  animation: searchbox-in 320ms 120ms cubic-bezier(.2, .9, .3, 1) both;
+}
+
+.searchpanel__results { overflow-y: auto; scrollbar-width: none; }
+.searchpanel__results::-webkit-scrollbar { display: none; }
+
+.searchpanel__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 13px 14px;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, .12);
+  background: none;
+  text-align: left;
+  color: #fff;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.searchpanel__item:hover { background: rgba(255, 255, 255, .12); }
+.searchpanel__item-name { font-size: 15px; font-weight: 500; }
+.searchpanel__item-sub { font-size: 12px; font-weight: 300; color: rgba(255, 255, 255, .7); }
+
+.searchpanel__status {
+  padding: 20px 14px;
+  font-size: 13px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, .78);
+  text-align: center;
+}
+
+@media (min-width: 1440px) {
+  .searchpanel__box, .llist { max-width: 620px; }
+}

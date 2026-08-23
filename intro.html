@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>지금, 저 도시는</title>
+  <meta name="description" content="지금, 저 도시는 — Meanwhile, that city" />
+  <meta name="theme-color" content="#3e93dc" />
+
+  <!-- index.html과 같은 인라인 SVG 파비콘 -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%234a9ee0'/><circle cx='12' cy='11' r='5' fill='%23ffd770'/><g fill='%23ffffff'><circle cx='12' cy='21' r='5'/><circle cx='18' cy='19' r='6.5'/><circle cx='23' cy='22' r='4.5'/><rect x='12' y='21' width='11' height='5.5' rx='2.75'/></g></svg>" />
+
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+
+  <!-- style.css는 :root 토큰과 리셋 때문에 먼저 불러온다.
+       weather-bg.css는 불러오지 않는다 — 인트로 배경은 3D와 intro.css가 담당한다. -->
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/intro.css" />
+
+  <!-- GLB는 1.5MB라 파싱보다 먼저 내려받기 시작한다 -->
+  <link rel="preload" href="3d/weather-island.glb" as="fetch" type="model/gltf-binary" crossorigin="anonymous" />
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.184.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.184.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body class="intro-page">
+
+  <div class="intro">
+
+    <!-- 뒤에서 앞으로: 하늘 → 빛무리 → 먼 구름 → 섬(캔버스) → 앞 구름 → 비네트 → 글씨.
+         이 순서 자체가 공간감의 설계다. 먼 구름과 앞 구름의 드리프트 속도 차이가
+         시차를 만들어, 섬이 두 구름층 '사이'에 떠 있는 것처럼 읽힌다. -->
+    <div class="intro__sky" aria-hidden="true"></div>
+    <div class="intro__haze" aria-hidden="true"></div>
+    <div class="intro__clouds intro__clouds--far" aria-hidden="true"></div>
+
+    <canvas class="intro__canvas" id="intro-canvas" aria-hidden="true"></canvas>
+
+    <div class="intro__clouds intro__clouds--near" aria-hidden="true"></div>
+    <div class="intro__vignette" aria-hidden="true"></div>
+
+    <header class="intro__title" id="intro-title">
+      <h1 class="intro__ko">지금, 저 도시는</h1>
+      <p class="intro__en">Meanwhile, that city</p>
+    </header>
+
+    <!-- 화면 전체를 덮는 투명 버튼. 어디를 탭해도 진입하되 키보드·스크린리더에도
+         잡히게 하려는 것 — index.html의 .card__hit과 같은 수법이다. -->
+    <button type="button" class="intro__enter" id="intro-enter">
+      <span class="intro__enter-label">탭하여 시작</span>
+    </button>
+
+  </div>
+
+  <script type="module" src="js/intro.js"></script>
+</body>
+</html>

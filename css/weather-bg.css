@@ -37,11 +37,6 @@
   z-index: -1;
 }
 
-/* 카드 안에 들어가는 축소 씬 */
-.scene--card {
-  border-radius: inherit;
-}
-
 .scene > * {
   position: absolute;
   inset: 0;
@@ -63,28 +58,6 @@
 /* 사진이 깔린 씬에서는 하늘 그라디언트를 반투명하게 낮춰,
    날씨/시간대 색이 사진 위에 얹히는 색보정처럼 보이게 한다.
    너무 올리면 사진이 뭉개져 어느 랜드마크인지 알 수 없게 되므로 절반 언저리로 둔다. */
-.scene--photo .scene__photo { opacity: 1; }
-.scene--photo .scene__sky {
-  opacity: .45;
-  mix-blend-mode: soft-light;
-}
-
-/* 밤에는 사진을 어둡게 눌러야 분위기가 맞아 별도 스크림을 얹는다 */
-.scene--photo[data-daytime='night'] .scene__sky {
-  opacity: .62;
-  mix-blend-mode: normal;
-}
-
-/* 글자 대비 확보용 스크림 — 사진 위에서는 비네트만으로 부족하다 */
-.scene--photo .scene__vignette {
-  background:
-    linear-gradient(180deg, rgba(0, 0, 0, .42) 0%, rgba(0, 0, 0, .22) 40%, rgba(0, 0, 0, .34) 100%);
-}
-
-.scene--photo[data-daytime='night'] .scene__vignette {
-  background:
-    linear-gradient(180deg, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, .3) 40%, rgba(0, 0, 0, .45) 100%);
-}
 
 /* ---------- 하늘 (베이스 그라디언트) ---------- */
 
@@ -218,11 +191,16 @@
       rgba(255, 255, 255, .22) 13px,
       rgba(255, 255, 255, .22) 14px);
   background-size: 100% 26%, 100% 42%;
-  animation: rain-fall .55s linear infinite;
+  /* 애니메이션은 걸지 않는다 — 이 레이어는 현재 어느 날씨에서도 켜지지 않는다.
+     보이지 않는 전체 화면 레이어의 background-position 애니메이션은 매 프레임
+     리페인트를 일으켜 큰 화면에서 3D 프레임을 갉아먹는다. */
 }
 
-.scene[data-weather="rain"] .scene__rain { opacity: .7; }
-.scene[data-weather="storm"] .scene__rain { opacity: .85; }
+/* 배경의 사선 빗줄기는 쓰지 않는다 — 비는 3D 섬(빗방울·빗줄기·물결)이 보여준다.
+   화면 전체에 깔린 사선은 유리바 뒤에서 어지럽고 섬과 방향이 어긋나 보였다.
+   레이어와 키프레임은 남겨 두되 켜지 않는다. */
+.scene[data-weather="rain"] .scene__rain,
+.scene[data-weather="storm"] .scene__rain { opacity: 0; }
 
 @keyframes rain-fall {
   from { background-position: 0 0, 0 0; }
@@ -280,23 +258,6 @@
 .scene[data-daytime="night"] .scene__vignette {
   background:
     linear-gradient(180deg, rgba(0, 0, 0, .38) 0%, rgba(0, 0, 0, .04) 38%, rgba(0, 0, 0, .18) 66%, rgba(0, 0, 0, .5) 100%);
-}
-
-/* ---------- 카드용 축소 씬: 입자와 구름 스케일을 줄인다 ---------- */
-
-.scene--card .scene__clouds--back  { background-size: 120% 70%; animation-duration: 60s; }
-.scene--card .scene__clouds--front { background-size: 150% 62%; animation-duration: 38s; }
-.scene--card .scene__snow          { background-size: 70% 70%; }
-.scene--card .scene__rain          { background-size: 100% 52%, 100% 84%; }
-.scene--card .scene__stars         { background-size: 160% 160%; }
-.scene--card .scene__sun {
-  background: radial-gradient(circle at 84% 16%, rgba(255, 250, 224, .95) 0%, rgba(255, 236, 170, .5) 12%, rgba(255, 226, 150, 0) 46%);
-}
-.scene--card .scene__moon {
-  background: radial-gradient(circle at 85% 18%, rgba(255, 255, 245, 1) 0%, rgba(255, 255, 245, 1) 4.5%, rgba(214, 226, 255, .26) 6%, rgba(180, 200, 255, 0) 24%);
-}
-.scene--card .scene__vignette {
-  background: linear-gradient(180deg, rgba(0, 0, 0, .06) 0%, rgba(0, 0, 0, .32) 100%);
 }
 
 /* ---------- 모션 최소화 (DESIGN.md 4.4) ---------- */
