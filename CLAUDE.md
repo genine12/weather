@@ -22,6 +22,7 @@
   `npx -y serve -l 4189` (`.claude/launch.json`과 동일 설정)
 - API 자체는 CORS가 열려 있어(`Access-Control-Allow-Origin: *`) 서버만 띄우면 그대로 동작합니다.
 - 실행할 lint/build/test 명령어는 없습니다.
+- **배포(Vercel)**: 정적 배포이며 `vercel.json`이 `/` → `/intro.html`로 리다이렉트합니다(그냥 두면 관례대로 `index.html`=앱 본체가 먼저 뜹니다). 로컬 `serve`는 이 파일을 읽지 않으므로 `intro.html`을 직접 엽니다.
 
 ## 아키텍처
 
